@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estudio — Flashcards y Notas</title>
+<meta name="theme-color" content="#475569">
+<meta name="description" content="App de estudio offline: flashcards con quiz y notas por materia.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Estudio">
+<style>
+  /* ============ TOKENS DE DISEÑO ============ */
+  :root {
+    --bg: #F8F9FA;
+    --surface: #FFFFFF;
+    --border: #E2E8F0;
+    --text: #1E293B;
+    --text-muted: #64748B;
+    --accent: #475569;
+    --accent-hover: #334155;
+    --ok: #9CB89A;
+    --ok-text: #3F5B3E;
+    --err: #D9A28C;
+    --err-text: #7A4430;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(30,41,59,0.06);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  [data-theme="oscuro"] {
+    --bg: #121212;
+    --surface: #1E1E22;
+    --border: #2E2E34;
+    --text: #E4E4E7;
+    --text-muted: #9A9AA2;
+    --accent: #8B93A3;
+    --accent-hover: #AAB2C0;
+    --ok: #7E9C7C;
+    --ok-text: #CFE3CC;
+    --err: #B97A5F;
+    --err-text: #F0CFC0;
+    --shadow: 0 1px 4px rgba(0,0,0,0.35);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    transition: background .2s ease, color .2s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { min-height: 100vh; padding-bottom: 60px; }
+
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 14px;
+    min-height: 40px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: background .15s ease, border-color .15s ease, transform .1s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: scale(0.97); }
+  button.primary {
+    background: var(--accent);
+    color: #FAFAFA;
+    border-color: var(--accent);
+  }
+  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  button.ghost:hover { color: var(--text); border-color: var(--border); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  input, textarea, select {
+    font-family: inherit;
+    font-size: 16px; /* evita el zoom automático al enfocar en móviles */
+    padding: 10px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    width: 100%;
+    touch-action: manipulation;
+  }
+  textarea { resize: vertical; min-height: 70px; }
+  label { font-size: 13px; color: var(--text-muted); display: block; margin-bottom: 4px; }
+  .campo { margin-bottom: 12px; }
+
+  /* ============ BARRA SUPERIOR ============ */
+  header.app-bar {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  header.app-bar h1 {
+    font-size: 16px; font-weight: 600; margin: 0 14px 0 0; white-space: nowrap;
+  }
+  .materia-selector { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 200px; }
+  .materia-selector select { max-width: 220px; }
+  .icon-btn {
+    width: 34px; height: 34px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; border-radius: 8px;
+  }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { border-radius: 8px; }
+  .tabs button.activa { background: var(--accent); color: #FAFAFA; border-color: var(--accent); }
+  .tema-toggle { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+
+  main { max-width: 760px; margin: 0 auto; padding: 24px 20px; }
+  .seccion { display: none; }
+  .seccion.visible { display: block; }
+
+  .tarjeta-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .tarjeta-panel h2 { font-size: 14px; margin: 0 0 14px; color: var(--text-muted); font-weight: 600; }
+
+  .fila-acciones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+
+  .lista-item {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .lista-item:last-child { border-bottom: none; }
+  .lista-item .contenido { flex: 1; min-width: 0; }
+  .lista-item .pregunta-txt { font-weight: 500; margin: 0 0 3px; word-break: break-word; }
+  .lista-item .detalle-txt { font-size: 13px; color: var(--text-muted); margin: 0; word-break: break-word; }
+  .lista-item .acciones { display: flex; gap: 6px; flex-shrink: 0; }
+
+  .vacio {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .barra-superior-seccion {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+  }
+  .barra-superior-seccion h2 { font-size: 18px; margin: 0; }
+
+  /* ============ MODO QUIZ / MAZO ============ */
+  .quiz-contenedor { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .progreso { font-size: 13px; color: var(--text-muted); }
+
+  .escenario-carta {
+    width: 100%; max-width: 420px;
+    -webkit-perspective: 1400px;
+    perspective: 1400px;
+    min-height: 260px;
+  }
+  .carta {
+    position: relative;
+    width: 100%; min-height: 260px;
+    -webkit-transform-style: preserve-3d;
+    transform-style: preserve-3d;
+    transition: transform .55s cubic-bezier(.4,.2,.2,1), opacity .3s ease;
+  }
+  .carta.girada { -webkit-transform: rotateY(180deg); transform: rotateY(180deg); }
+  .carta.saliendo { -webkit-transform: translateX(-60px) rotateY(180deg); transform: translateX(-60px) rotateY(180deg); opacity: 0; }
+  .cara {
+    position: absolute; inset: 0;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 22px;
+    display: flex; flex-direction: column; gap: 12px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cara.reverso { -webkit-transform: rotateY(180deg); transform: rotateY(180deg); }
+  .cara .etiqueta { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+  .cara .texto-principal { font-size: 17px; line-height: 1.5; flex: 1; }
+
+  .pista-acordeon { border-top: 1px solid var(--border); padding-top: 10px; }
+  .pista-contenido { font-size: 13px; color: var(--text-muted); margin-top: 8px; display: none; }
+  .pista-contenido.abierta { display: block; }
+
+  .resultado-badge {
+    display: inline-block; align-self: flex-start;
+    font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px;
+  }
+  .resultado-badge.ok { background: var(--ok); color: var(--ok-text); }
+  .resultado-badge.err { background: var(--err); color: var(--err-text); }
+
+  .comparacion { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .comparacion .fila-comp span.etq { color: var(--text-muted); font-size: 12px; display: block; }
+
+  .confirmacion-manual { display: flex; gap: 8px; }
+  .confirmacion-manual button.marcado { border-width: 2px; }
+
+  .controles-quiz { display: flex; gap: 10px; width: 100%; max-width: 420px; justify-content: center; }
+
+  .resumen-final {
+    text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center;
+  }
+  .resumen-final .nota-grande { font-size: 48px; font-weight: 700; line-height: 1; }
+  .resumen-final .porcentaje { color: var(--text-muted); font-size: 14px; }
+
+  .edicion-inline { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 10px; }
+
+  footer.app-footer {
+    display: flex; justify-content: center; gap: 10px; padding: 18px 20px; flex-wrap: wrap;
+  }
+
+  dialog {
+    border: none; border-radius: var(--radius); padding: 0;
+    background: var(--surface); color: var(--text);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+    max-width: 380px; width: 90%;
+  }
+  dialog::backdrop { background: rgba(0,0,0,0.35); }
+  .dialog-cuerpo { padding: 20px; }
+  .dialog-cuerpo h3 { margin: 0 0 14px; font-size: 15px; }
+
+  @media (max-width: 560px) {
+    header.app-bar { padding: 10px 14px; }
+    header.app-bar h1 { display: none; }
+    main { padding: 18px 14px; }
+    .materia-selector select { max-width: 140px; }
+    .tabs button { padding: 7px 9px; font-size: 13px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .carta, .carta.girada, .carta.saliendo { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="app-bar">
+  <h1>📚 Estudio</h1>
+
+  <div class="materia-selector">
+    <select id="selectMateria" aria-label="Materia activa"></select>
+    <button class="icon-btn ghost" id="btnNuevaMateria" title="Nueva materia">＋</button>
+    <button class="icon-btn ghost" id="btnEditarMateria" title="Renombrar materia">✎</button>
+    <button class="icon-btn ghost" id="btnEliminarMateria" title="Eliminar materia">🗑</button>
+  </div>
+
+  <nav class="tabs" id="tabsNav">
+    <button data-seccion="tarjetas" class="activa">Flash Cards</button>
+    <button data-seccion="notas">Notas</button>
+  </nav>
+
+  <div class="tema-toggle">
+    <button id="btnTema" title="Cambiar tema">🌓</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ===================== SECCIÓN FLASHCARDS ===================== -->
+  <section id="seccionTarjetas" class="seccion visible">
+
+    <div class="tarjeta-panel" id="panelFormTarjeta">
+      <h2>Nueva tarjeta</h2>
+      <div class="campo">
+        <label for="inPregunta">Pregunta</label>
+        <textarea id="inPregunta" placeholder="Escribe la pregunta…"></textarea>
+      </div>
+      <div class="campo">
+        <label for="inRespuesta">Respuesta esperada</label>
+        <textarea id="inRespuesta" placeholder="Escribe la respuesta correcta…"></textarea>
+      </div>
+      <div class="campo">
+        <label for="inPista">Pista (opcional)</label>
+        <input id="inPista" type="text" placeholder="Una pista breve…">
+      </div>
+      <div class="fila-acciones">
+        <button class="primary" id="btnAgregarTarjeta">Agregar tarjeta</button>
+      </div>
+    </div>
+
+    <div class="barra-superior-seccion">
+      <h2>Tus tarjetas</h2>
+      <button class="primary" id="btnIniciarQuiz">Iniciar Quiz ▸</button>
+    </div>
+
+    <div class="tarjeta-panel" id="panelListaTarjetas"></div>
+  </section>
+
+  <!-- ===================== SECCIÓN QUIZ ===================== -->
+  <section id="seccionQuiz" class="seccion">
+    <div class="quiz-contenedor" id="quizContenedor"></div>
+  </section>
+
+  <!-- ===================== SECCIÓN NOTAS ===================== -->
+  <section id="seccionNotas" class="seccion">
+
+    <div class="tarjeta-panel" id="panelFormNota">
+      <h2 id="tituloFormNota">Nueva nota</h2>
+      <input type="hidden" id="inNotaId">
+      <div class="campo">
+        <label for="inNotaTitulo">Título</label>
+        <input id="inNotaTitulo" type="text" placeholder="Título de la nota">
+      </div>
+      <div class="campo">
+        <label for="inNotaContenido">Contenido</label>
+        <textarea id="inNotaContenido" style="min-height:120px" placeholder="Escribe tus apuntes…"></textarea>
+      </div>
+      <div class="fila-acciones">
+        <button class="ghost" id="btnCancelarNota" style="display:none">Cancelar</button>
+        <button class="primary" id="btnGuardarNota">Guardar nota</button>
+      </div>
+    </div>
+
+    <div class="barra-superior-seccion">
+      <h2>Tus notas</h2>
+    </div>
+    <div class="tarjeta-panel" id="panelListaNotas"></div>
+  </section>
+
+</main>
+
+<footer class="app-footer">
+  <button class="ghost" id="btnExportar">⇩ Exportar respaldo</button>
+  <button class="ghost" id="btnImportar">⇧ Importar respaldo</button>
+  <input type="file" id="inputImportar" accept=".json" style="display:none">
+</footer>
+
+<dialog id="dialogoConfirmar">
+  <div class="dialog-cuerpo">
+    <h3 id="dialogoTexto">¿Confirmar?</h3>
+    <div class="fila-acciones">
+      <button class="ghost" id="dialogoCancelar">Cancelar</button>
+      <button class="primary" id="dialogoAceptar">Confirmar</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dialogoPrompt">
+  <div class="dialog-cuerpo">
+    <h3 id="dialogoPromptTexto">Nombre</h3>
+    <div class="campo"><input id="dialogoPromptInput" type="text"></div>
+    <div class="fila-acciones">
+      <button class="ghost" id="dialogoPromptCancelar">Cancelar</button>
+      <button class="primary" id="dialogoPromptAceptar">Guardar</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ======================================================
+     1. PERSISTENCIA — localStorage
+     ====================================================== */
+  const CLAVE_DATOS = "estudioApp.datos.v1";
+
+  function datosPorDefecto() {
+    return { materias: [], tarjetas: [], notas: [], tema: "claro", materiaActualId: null };
+  }
+
+  function cargarDatos() {
+    try {
+      const crudo = localStorage.getItem(CLAVE_DATOS);
+      if (!crudo) return datosPorDefecto();
+      const parsed = JSON.parse(crudo);
+      return Object.assign(datosPorDefecto(), parsed);
+    } catch (e) {
+      console.error("No se pudo leer el almacenamiento local:", e);
+      return datosPorDefecto();
+    }
+  }
+
+  function guardarDatos() {
+    try {
+      localStorage.setItem(CLAVE_DATOS, JSON.stringify(estado));
+    } catch (e) {
+      console.error("No se pudo guardar en el almacenamiento local:", e);
+      alert("No se pudieron guardar los cambios. El almacenamiento del navegador podría estar lleno.");
+    }
+  }
+
+  let estado = cargarDatos();
+
+  function idUnico() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  /* ======================================================
+     2. UTILIDADES
+     ====================================================== */
+  function normalizarTexto(txt) {
+    return (txt || "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // quita acentos
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, " ");
+  }
+
+  function escaparHTML(str) {
+    const div = document.createElement("div");
+    div.textContent = str == null ? "" : String(str);
+    return div.innerHTML;
+  }
+
+  function materiasDelEstado() { return estado.materias; }
+
+  function materiaActual() {
+    return estado.materias.find(m => m.id === estado.materiaActualId) || null;
+  }
+
+  function tarjetasFiltradas() {
+    if (!estado.materiaActualId) return estado.tarjetas;
+    return estado.tarjetas.filter(t => t.materiaId === estado.materiaActualId);
+  }
+
+  function notasFiltradas() {
+    if (!estado.materiaActualId) return estado.notas;
+    return estado.notas.filter(n => n.materiaId === estado.materiaActualId);
+  }
+
+  /* ======================================================
+     3. DIÁLOGOS (reemplazo accesible de confirm()/prompt())
+     ====================================================== */
+  const dlgConfirmar = document.getElementById("dialogoConfirmar");
+  const dlgConfirmarTexto = document.getElementById("dialogoTexto");
+  function confirmarAccion(mensaje) {
+    return new Promise(resolve => {
+      dlgConfirmarTexto.textContent = mensaje;
+      dlgConfirmar.showModal();
+      const aceptar = document.getElementById("dialogoAceptar");
+      const cancelar = document.getElementById("dialogoCancelar");
+      function limpiar(valor) {
+        aceptar.removeEventListener("click", onAceptar);
+        cancelar.removeEventListener("click", onCancelar);
+        dlgConfirmar.close();
+        resolve(valor);
+      }
+      function onAceptar() { limpiar(true); }
+      function onCancelar() { limpiar(false); }
+      aceptar.addEventListener("click", onAceptar);
+      cancelar.addEventListener("click", onCancelar);
+    });
+  }
+
+  const dlgPrompt = document.getElementById("dialogoPrompt");
+  const dlgPromptTexto = document.getElementById("dialogoPromptTexto");
+  const dlgPromptInput = document.getElementById("dialogoPromptInput");
+  function pedirTexto(mensaje, valorInicial) {
+    return new Promise(resolve => {
+      dlgPromptTexto.textContent = mensaje;
+      dlgPromptInput.value = valorInicial || "";
+      dlgPrompt.showModal();
+      dlgPromptInput.focus();
+      const aceptar = document.getElementById("dialogoPromptAceptar");
+      const cancelar = document.getElementById("dialogoPromptCancelar");
+      function limpiar(valor) {
+        aceptar.removeEventListener("click", onAceptar);
+        cancelar.removeEventListener("click", onCancelar);
+        dlgPrompt.close();
+        resolve(valor);
+      }
+      function onAceptar() { limpiar(dlgPromptInput.value.trim()); }
+      function onCancelar() { limpiar(null); }
+      aceptar.addEventListener("click", onAceptar);
+      cancelar.addEventListener("click", onCancelar);
+    });
+  }
+
+  /* ======================================================
+     4. TEMA
+     ====================================================== */
+  function aplicarTema() {
+    document.documentElement.setAttribute("data-theme", estado.tema);
+  }
+  document.getElementById("btnTema").addEventListener("click", () => {
+    estado.tema = estado.tema === "claro" ? "oscuro" : "claro";
+    aplicarTema();
+    guardarDatos();
+  });
+
+  /* ======================================================
+     5. MATERIAS
+     ====================================================== */
+  const selectMateria = document.getElementById("selectMateria");
+
+  function renderSelectorMaterias() {
+    selectMateria.innerHTML = "";
+    const opcionTodas = document.createElement("option");
+    opcionTodas.value = "";
+    opcionTodas.textContent = "Todas las materias";
+    selectMateria.appendChild(opcionTodas);
+
+    estado.materias.forEach(m => {
+      const op = document.createElement("option");
+      op.value = m.id;
+      op.textContent = m.nombre;
+      selectMateria.appendChild(op);
+    });
+    selectMateria.value = estado.materiaActualId || "";
+  }
+
+  selectMateria.addEventListener("change", () => {
+    estado.materiaActualId = selectMateria.value || null;
+    guardarDatos();
+    renderTarjetas();
+    renderNotas();
+  });
+
+  document.getElementById("btnNuevaMateria").addEventListener("click", async () => {
+    const nombre = await pedirTexto("Nombre de la nueva materia");
+    if (!nombre) return;
+    const nueva = { id: idUnico(), nombre };
+    estado.materias.push(nueva);
+    estado.materiaActualId = nueva.id;
+    guardarDatos();
+    renderSelectorMaterias();
+    renderTarjetas();
+    renderNotas();
+  });
+
+  document.getElementById("btnEditarMateria").addEventListener("click", async () => {
+    const m = materiaActual();
+    if (!m) { alert("Selecciona primero una materia para renombrarla."); return; }
+    const nuevoNombre = await pedirTexto("Nuevo nombre de la materia", m.nombre);
+    if (!nuevoNombre) return;
+    m.nombre = nuevoNombre;
+    guardarDatos();
+    renderSelectorMaterias();
+  });
+
+  document.getElementById("btnEliminarMateria").addEventListener("click", async () => {
+    const m = materiaActual();
+    if (!m) { alert("Selecciona primero una materia para eliminarla."); return; }
+    const ok = await confirmarAccion(`Se eliminará la materia "${m.nombre}" junto con sus tarjetas y notas. Esta acción no se puede deshacer.`);
+    if (!ok) return;
+    estado.materias = estado.materias.filter(x => x.id !== m.id);
+    estado.tarjetas = estado.tarjetas.filter(t => t.materiaId !== m.id);
+    estado.notas = estado.notas.filter(n => n.materiaId !== m.id);
+    estado.materiaActualId = null;
+    guardarDatos();
+    renderSelectorMaterias();
+    renderTarjetas();
+    renderNotas();
+  });
+
+  /* ======================================================
+     6. NAVEGACIÓN ENTRE SECCIONES
+     ====================================================== */
+  const secciones = {
+    tarjetas: document.getElementById("seccionTarjetas"),
+    quiz: document.getElementById("seccionQuiz"),
+    notas: document.getElementById("seccionNotas")
+  };
+  function mostrarSeccion(nombre) {
+    Object.values(secciones).forEach(s => s.classList.remove("visible"));
+    secciones[nombre].classList.add("visible");
+    document.querySelectorAll("#tabsNav button").forEach(b => {
+      b.classList.toggle("activa", b.dataset.seccion === nombre);
+    });
+  }
+  document.getElementById("tabsNav").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-seccion]");
+    if (!btn) return;
+    mostrarSeccion(btn.dataset.seccion);
+  });
+
+  /* ======================================================
+     7. FLASHCARDS — alta, listado, borrado
+     ====================================================== */
+  const panelListaTarjetas = document.getElementById("panelListaTarjetas");
+
+  function renderTarjetas() {
+    const lista = tarjetasFiltradas();
+    if (lista.length === 0) {
+      panelListaTarjetas.innerHTML = `<p class="vacio">Aún no tienes tarjetas${materiaActual() ? " en esta materia" : ""}.<br>Crea tu primera flashcard con el formulario de arriba.</p>`;
+      return;
+    }
+    panelListaTarjetas.innerHTML = "";
+    lista.forEach(t => {
+      const mat = estado.materias.find(m => m.id === t.materiaId);
+      const fila = document.createElement("div");
+      fila.className = "lista-item";
+      fila.innerHTML = `
+        <div class="contenido">
+          <p class="pregunta-txt">${escaparHTML(t.pregunta)}</p>
+          <p class="detalle-txt">${mat ? escaparHTML(mat.nombre) + " · " : ""}Respuesta: ${escaparHTML(t.respuesta)}</p>
+        </div>
+        <div class="acciones">
+          <button class="ghost icon-btn" data-accion="eliminar-tarjeta" data-id="${t.id}" title="Eliminar">🗑</button>
+        </div>`;
+      panelListaTarjetas.appendChild(fila);
+    });
+  }
+
+  panelListaTarjetas.addEventListener("click", async e => {
+    const btn = e.target.closest("button[data-accion='eliminar-tarjeta']");
+    if (!btn) return;
+    const ok = await confirmarAccion("¿Eliminar esta tarjeta?");
+    if (!ok) return;
+    estado.tarjetas = estado.tarjetas.filter(t => t.id !== btn.dataset.id);
+    guardarDatos();
+    renderTarjetas();
+  });
+
+  document.getElementById("btnAgregarTarjeta").addEventListener("click", () => {
+    const pregunta = document.getElementById("inPregunta").value.trim();
+    const respuesta = document.getElementById("inRespuesta").value.trim();
+    const pista = document.getElementById("inPista").value.trim();
+    if (!pregunta || !respuesta) {
+      alert("La pregunta y la respuesta esperada son obligatorias.");
+      return;
+    }
+    estado.tarjetas.push({
+      id: idUnico(),
+      materiaId: estado.materiaActualId, // null = "General / sin materia"
+      pregunta, respuesta, pista
+    });
+    guardarDatos();
+    document.getElementById("inPregunta").value = "";
+    document.getElementById("inRespuesta").value = "";
+    document.getElementById("inPista").value = "";
+    renderTarjetas();
+  });
+
+  /* ======================================================
+     8. NOTAS — alta, edición, listado, borrado
+     ====================================================== */
+  const panelListaNotas = document.getElementById("panelListaNotas");
+  const inNotaId = document.getElementById("inNotaId");
+  const inNotaTitulo = document.getElementById("inNotaTitulo");
+  const inNotaContenido = document.getElementById("inNotaContenido");
+  const btnCancelarNota = document.getElementById("btnCancelarNota");
+  const tituloFormNota = document.getElementById("tituloFormNota");
+
+  function renderNotas() {
+    const lista = notasFiltradas().slice().sort((a, b) => (b.fecha || 0) - (a.fecha || 0));
+    if (lista.length === 0) {
+      panelListaNotas.innerHTML = `<p class="vacio">Todavía no has escrito ninguna nota${materiaActual() ? " en esta materia" : ""}.<br>Usa el bloc de arriba para guardar tu primer apunte.</p>`;
+      return;
+    }
+    panelListaNotas.innerHTML = "";
+    lista.forEach(n => {
+      const mat = estado.materias.find(m => m.id === n.materiaId);
+      const fila = document.createElement("div");
+      fila.className = "lista-item";
+      const vista = (n.contenido || "").slice(0, 90);
+      fila.innerHTML = `
+        <div class="contenido">
+          <p class="pregunta-txt">${escaparHTML(n.titulo || "(Sin título)")}</p>
+          <p class="detalle-txt">${mat ? escaparHTML(mat.nombre) + " · " : ""}${escaparHTML(vista)}${(n.contenido || "").length > 90 ? "…" : ""}</p>
+        </div>
+        <div class="acciones">
+          <button class="ghost icon-btn" data-accion="editar-nota" data-id="${n.id}" title="Editar">✎</button>
+          <button class="ghost icon-btn" data-accion="eliminar-nota" data-id="${n.id}" title="Eliminar">🗑</button>
+        </div>`;
+      panelListaNotas.appendChild(fila);
+    });
+  }
+
+  function limpiarFormNota() {
+    inNotaId.value = "";
+    inNotaTitulo.value = "";
+    inNotaContenido.value = "";
+    tituloFormNota.textContent = "Nueva nota";
+    btnCancelarNota.style.display = "none";
+  }
+
+  panelListaNotas.addEventListener("click", async e => {
+    const btnEditar = e.target.closest("button[data-accion='editar-nota']");
+    const btnEliminar = e.target.closest("button[data-accion='eliminar-nota']");
+    if (btnEditar) {
+      const n = estado.notas.find(x => x.id === btnEditar.dataset.id);
+      if (!n) return;
+      inNotaId.value = n.id;
+      inNotaTitulo.value = n.titulo;
+      inNotaContenido.value = n.contenido;
+      tituloFormNota.textContent = "Editar nota";
+      btnCancelarNota.style.display = "inline-block";
+      inNotaTitulo.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (btnEliminar) {
+      const ok = await confirmarAccion("¿Eliminar esta nota?");
+      if (!ok) return;
+      estado.notas = estado.notas.filter(x => x.id !== btnEliminar.dataset.id);
+      guardarDatos();
+      renderNotas();
+    }
+  });
+
+  btnCancelarNota.addEventListener("click", limpiarFormNota);
+
+  document.getElementById("btnGuardarNota").addEventListener("click", () => {
+    const titulo = inNotaTitulo.value.trim();
+    const contenido = inNotaContenido.value.trim();
+    if (!titulo && !contenido) {
+      alert("Escribe al menos un título o contenido para guardar la nota.");
+      return;
+    }
+    if (inNotaId.value) {
+      const n = estado.notas.find(x => x.id === inNotaId.value);
+      if (n) { n.titulo = titulo; n.contenido = contenido; n.fecha = Date.now(); }
+    } else {
+      estado.notas.push({
+        id: idUnico(),
+        materiaId: estado.materiaActualId,
+        titulo, contenido, fecha: Date.now()
+      });
+    }
+    guardarDatos();
+    limpiarFormNota();
+    renderNotas();
+  });
+
+  /* ======================================================
+     9. MODO QUIZ
+     ====================================================== */
+  const quizContenedor = document.getElementById("quizContenedor");
+  let quiz = null; // estado transitorio del quiz en curso
+
+  document.getElementById("btnIniciarQuiz").addEventListener("click", () => {
+    const mazoOriginal = tarjetasFiltradas();
+    if (mazoOriginal.length === 0) {
+      alert("No hay tarjetas disponibles para estudiar. Agrega al menos una.");
+      return;
+    }
+    // Baraja una copia (Fisher-Yates) sin mutar el arreglo original
+    const mazo = mazoOriginal.slice();
+    for (let i = mazo.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [mazo[i], mazo[j]] = [mazo[j], mazo[i]];
+    }
+    quiz = {
+      mazo,
+      indice: 0,
+      aciertos: 0,
+      girada: false,
+      respuestaUsuario: "",
+      evaluada: false,
+      marcoCorrecta: null,
+      pistaAbierta: false,
+      editando: false
+    };
+    mostrarSeccion("quiz");
+    renderQuiz();
+  });
+
+  function tarjetaQuizActual() {
+    return quiz.mazo[quiz.indice];
+  }
+
+  function renderQuiz() {
+    if (!quiz) { quizContenedor.innerHTML = ""; return; }
+
+    if (quiz.indice >= quiz.mazo.length) {
+      renderResumenFinal();
+      return;
+    }
+
+    const t = tarjetaQuizActual();
+    const total = quiz.mazo.length;
+
+    quizContenedor.innerHTML = `
+      <p class="progreso">Carta ${quiz.indice + 1} de ${total}</p>
+      <div class="escenario-carta">
+        <div class="carta ${quiz.girada ? "girada" : ""}" id="cartaQuiz">
+          <div class="cara anverso">
+            <span class="etiqueta">Pregunta</span>
+            <p class="texto-principal">${escaparHTML(t.pregunta)}</p>
+            ${t.pista ? `
+              <div class="pista-acordeon">
+                <button class="ghost" id="btnVerPista">${quiz.pistaAbierta ? "Ocultar pista" : "Ver pista"}</button>
+                <p class="pista-contenido ${quiz.pistaAbierta ? "abierta" : ""}" id="textoPista">${escaparHTML(t.pista)}</p>
+              </div>` : ""}
+            <div class="campo" style="margin-top:auto">
+              <label for="inRespuestaQuiz">Tu respuesta</label>
+              <input id="inRespuestaQuiz" type="text" placeholder="Escribe tu respuesta…" value="${escaparHTML(quiz.respuestaUsuario)}" ${quiz.girada ? "disabled" : ""}>
+            </div>
+            <div class="fila-acciones">
+              <button class="primary" id="btnComprobar">Comprobar</button>
+            </div>
+          </div>
+          <div class="cara reverso" id="reversoCarta"></div>
+        </div>
+      </div>
+    `;
+
+    if (quiz.girada) {
+      document.getElementById("reversoCarta").innerHTML = construirReverso(t);
+    }
+
+    const btnPista = document.getElementById("btnVerPista");
+    if (btnPista) {
+      btnPista.addEventListener("click", () => {
+        quiz.pistaAbierta = !quiz.pistaAbierta;
+        renderQuiz();
+      });
+    }
+
+    const inResp = document.getElementById("inRespuestaQuiz");
+    inResp.addEventListener("input", () => { quiz.respuestaUsuario = inResp.value; });
+    inResp.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); document.getElementById("btnComprobar").click(); }
+    });
+
+    document.getElementById("btnComprobar").addEventListener("click", comprobarRespuesta);
+
+    enlazarEventosReverso();
+  }
+
+  function comprobarRespuesta() {
+    const t = tarjetaQuizActual();
+    // Comparación exacta (ignorando mayúsculas, acentos y espacios extra) contra
+    // la respuesta dada al crear la tarjeta. Si no coincide, se califica como
+    // incorrecta de inmediato; no hay un estado intermedio de "sugerencia".
+    const coincideExacto = normalizarTexto(quiz.respuestaUsuario) === normalizarTexto(t.respuesta) && normalizarTexto(quiz.respuestaUsuario) !== "";
+    quiz.evaluada = true;
+    quiz.marcoCorrecta = coincideExacto;
+    quiz.girada = true;
+    renderQuiz();
+  }
+
+  function construirReverso(t) {
+    const esCorrecta = quiz.marcoCorrecta;
+    return `
+      <span class="etiqueta">Resultado</span>
+      <span class="resultado-badge ${esCorrecta ? "ok" : "err"}">${esCorrecta ? "Correcta" : "Incorrecta"}</span>
+      <div class="comparacion">
+        <div class="fila-comp"><span class="etq">Tu respuesta</span>${escaparHTML(quiz.respuestaUsuario || "(vacío)")}</div>
+        <div class="fila-comp"><span class="etq">Respuesta esperada</span>${escaparHTML(t.respuesta)}</div>
+      </div>
+      <p class="detalle-txt" style="margin:0">Se calificó de forma automática comparando tu respuesta con la esperada. Si consideras que es un sinónimo o una forma válida distinta, puedes corregir la calificación aquí:</p>
+      <div class="confirmacion-manual">
+        <button class="${quiz.marcoCorrecta === true ? "marcado" : ""}" id="btnMarcarCorrecta">✓ Marcar como correcta</button>
+        <button class="${quiz.marcoCorrecta === false ? "marcado" : ""}" id="btnMarcarIncorrecta">✗ Marcar como incorrecta</button>
+      </div>
+      <button class="ghost" id="btnEditarTarjetaQuiz" style="align-self:flex-start">✎ Editar tarjeta</button>
+      <div id="zonaEdicionTarjeta"></div>
+      <div class="fila-acciones" style="margin-top:auto">
+        <button class="primary" id="btnSiguienteCarta">${quiz.indice === quiz.mazo.length - 1 ? "Ver resultados" : "Siguiente carta ▸"}</button>
+      </div>
+    `;
+  }
+
+  function enlazarEventosReverso() {
+    const btnOk = document.getElementById("btnMarcarCorrecta");
+    const btnErr = document.getElementById("btnMarcarIncorrecta");
+    const btnEditar = document.getElementById("btnEditarTarjetaQuiz");
+    const btnSiguiente = document.getElementById("btnSiguienteCarta");
+    if (btnOk) btnOk.addEventListener("click", () => { quiz.marcoCorrecta = true; renderQuiz(); });
+    if (btnErr) btnErr.addEventListener("click", () => { quiz.marcoCorrecta = false; renderQuiz(); });
+    if (btnEditar) btnEditar.addEventListener("click", () => { quiz.editando = !quiz.editando; renderZonaEdicion(); });
+    if (btnSiguiente) btnSiguiente.addEventListener("click", avanzarCarta);
+    if (quiz.editando) renderZonaEdicion();
+  }
+
+  function renderZonaEdicion() {
+    const zona = document.getElementById("zonaEdicionTarjeta");
+    if (!zona) return;
+    const t = tarjetaQuizActual();
+    if (!quiz.editando) { zona.innerHTML = ""; return; }
+    zona.innerHTML = `
+      <div class="edicion-inline">
+        <div class="campo">
+          <label for="editRespuesta">Respuesta esperada</label>
+          <textarea id="editRespuesta">${escaparHTML(t.respuesta)}</textarea>
+        </div>
+        <div class="campo">
+          <label for="editPista">Pista</label>
+          <input id="editPista" type="text" value="${escaparHTML(t.pista || "")}">
+        </div>
+        <div class="fila-acciones">
+          <button class="primary" id="btnGuardarEdicionTarjeta">Guardar cambios</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("btnGuardarEdicionTarjeta").addEventListener("click", () => {
+      const nuevaRespuesta = document.getElementById("editRespuesta").value.trim();
+      const nuevaPista = document.getElementById("editPista").value.trim();
+      if (!nuevaRespuesta) { alert("La respuesta esperada no puede quedar vacía."); return; }
+      t.respuesta = nuevaRespuesta;
+      t.pista = nuevaPista;
+      guardarDatos();
+      quiz.editando = false;
+      renderQuiz();
+      renderTarjetas();
+    });
+  }
+
+  function avanzarCarta() {
+    if (quiz.marcoCorrecta === true) quiz.aciertos++;
+    const carta = document.getElementById("cartaQuiz");
+    const avanzar = () => {
+      quiz.indice++;
+      quiz.girada = false;
+      quiz.respuestaUsuario = "";
+      quiz.evaluada = false;
+      quiz.marcoCorrecta = null;
+      quiz.pistaAbierta = false;
+      quiz.editando = false;
+      renderQuiz();
+    };
+    if (carta) {
+      carta.classList.add("saliendo");
+      setTimeout(avanzar, 220);
+    } else {
+      avanzar();
+    }
+  }
+
+  function renderResumenFinal() {
+    const total = quiz.mazo.length;
+    const porcentaje = total > 0 ? Math.round((quiz.aciertos / total) * 100) : 0;
+    const nota10 = total > 0 ? (quiz.aciertos / total) * 10 : 0;
+    quizContenedor.innerHTML = `
+      <div class="tarjeta-panel resumen-final" style="width:100%;max-width:420px">
+        <span class="etiqueta" style="color:var(--text-muted);font-size:13px">Quiz terminado</span>
+        <div class="nota-grande">${nota10.toFixed(1)}</div>
+        <p class="porcentaje">${quiz.aciertos} de ${total} correctas · ${porcentaje}%</p>
+        <div class="fila-acciones" style="justify-content:center">
+          <button class="ghost" id="btnVolverMazo">Volver al mazo</button>
+          <button class="primary" id="btnRepetirQuiz">Repetir quiz</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("btnVolverMazo").addEventListener("click", () => {
+      quiz = null;
+      mostrarSeccion("tarjetas");
+    });
+    document.getElementById("btnRepetirQuiz").addEventListener("click", () => {
+      document.getElementById("btnIniciarQuiz").click();
+    });
+  }
+
+  /* ======================================================
+     10. EXPORTAR / IMPORTAR RESPALDO
+     ====================================================== */
+  document.getElementById("btnExportar").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(estado, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const fecha = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `respaldo-estudio-${fecha}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  const inputImportar = document.getElementById("inputImportar");
+  document.getElementById("btnImportar").addEventListener("click", () => inputImportar.click());
+  inputImportar.addEventListener("change", async () => {
+    const archivo = inputImportar.files[0];
+    if (!archivo) return;
+    const ok = await confirmarAccion("Importar reemplazará todos los datos actuales. ¿Continuar?");
+    if (!ok) { inputImportar.value = ""; return; }
+    try {
+      const texto = await archivo.text();
+      const datosImportados = JSON.parse(texto);
+      estado = Object.assign(datosPorDefecto(), datosImportados);
+      guardarDatos();
+      aplicarTema();
+      renderSelectorMaterias();
+      renderTarjetas();
+      renderNotas();
+      alert("Respaldo importado correctamente.");
+    } catch (e) {
+      alert("El archivo no es un respaldo válido.");
+      console.error(e);
+    }
+    inputImportar.value = "";
+  });
+
+  /* ======================================================
+     11. INICIO
+     ====================================================== */
+  aplicarTema();
+  renderSelectorMaterias();
+  renderTarjetas();
+  renderNotas();
+  mostrarSeccion("tarjetas");
+
+  /* ======================================================
+     12. SERVICE WORKER — habilita el uso sin conexión una
+         vez instalada como app (requiere servir el sitio por
+         https:// o localhost; no funciona si se abre como
+         archivo local con doble clic).
+     ====================================================== */
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(err => {
+        console.warn("No se pudo registrar el service worker:", err);
+      });
+    });
+  }
+
+})();
+</script>
+</body>
+</html>
